@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nube de Palabras — Pantalla</title>
+<script src="https://cdn.ably.com/lib/ably.min-2.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --border: rgba(255,255,255,0.07);
+    --text: #f0f0f5;
+    --muted: rgba(240,240,245,0.4);
+    --accent: #7c6cf0;
+    --accent2: #f0c060;
+    --font-display: 'Syne', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Subtle grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(124,108,240,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(124,108,240,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  header {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.2rem 2rem;
+    border-bottom: 1px solid var(--border);
+    background: rgba(10,10,15,0.8);
+    backdrop-filter: blur(12px);
+  }
+
+  .logo {
+    font-family: var(--font-display);
+    font-size: 1.1rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .logo-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  .header-stats {
+    display: flex;
+    gap: 2rem;
+  }
+
+  .stat {
+    text-align: center;
+  }
+
+  .stat-num {
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: var(--accent2);
+    line-height: 1;
+  }
+
+  .stat-label {
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-top: 3px;
+  }
+
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 5px 12px;
+    border-radius: 20px;
+  }
+
+  .live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #4ade80;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  #cloud-container {
+    flex: 1;
+    position: relative;
+    z-index: 1;
+    overflow: hidden;
+  }
+
+  .word {
+    position: absolute;
+    font-family: var(--font-display);
+    font-weight: 700;
+    transform: translate(-50%, -50%);
+    cursor: default;
+    user-select: none;
+    white-space: nowrap;
+    transition: font-size 0.8s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.4s;
+    animation: wordIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    opacity: 0;
+    line-height: 1;
+  }
+
+  @keyframes wordIn {
+    from { opacity: 0; transform: translate(-50%, -50%) scale(0.3); }
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  }
+
+  .word.bump {
+    animation: bump 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @keyframes bump {
+    0% { transform: translate(-50%, -50%) scale(1); }
+    50% { transform: translate(-50%, -50%) scale(1.25); }
+    100% { transform: translate(-50%, -50%) scale(1); }
+  }
+
+  .empty {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    opacity: 0.3;
+    pointer-events: none;
+  }
+
+  .empty-icon {
+    font-size: 4rem;
+    display: block;
+    margin-bottom: 1rem;
+    opacity: 0.4;
+  }
+
+  .empty-text {
+    font-family: var(--font-display);
+    font-size: 1.1rem;
+    color: var(--muted);
+  }
+
+  /* Floating particles */
+  .particle {
+    position: fixed;
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0;
+    pointer-events: none;
+    animation: float linear infinite;
+  }
+
+  @keyframes float {
+    0% { opacity: 0; transform: translateY(0) translateX(0); }
+    10% { opacity: 0.3; }
+    90% { opacity: 0.1; }
+    100% { opacity: 0; transform: translateY(-80vh) translateX(20px); }
+  }
+
+  footer {
+    position: relative;
+    z-index: 10;
+    padding: 0.7rem 2rem;
+    border-top: 1px solid var(--border);
+    background: rgba(10,10,15,0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .footer-url {
+    font-family: var(--font-display);
+    font-size: 0.85rem;
+    color: var(--accent2);
+    letter-spacing: 0.05em;
+  }
+
+  .footer-hint {
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  #connection-status {
+    position: fixed;
+    bottom: 3rem;
+    right: 1.5rem;
+    font-size: 0.65rem;
+    color: var(--muted);
+    z-index: 100;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    mentigroup
+  </div>
+  <div class="header-stats">
+    <div class="stat">
+      <div class="stat-num" id="stat-responses">0</div>
+      <div class="stat-label">Respuestas</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num" id="stat-unique">0</div>
+      <div class="stat-label">Únicas</div>
+    </div>
+  </div>
+  <div class="live-badge">
+    <div class="live-dot"></div>
+    En vivo
+  </div>
+</header>
+
+<div id="cloud-container">
+  <div class="empty" id="empty-state">
+    <span class="empty-icon">✦</span>
+    <div class="empty-text">Esperando respuestas...</div>
+  </div>
+</div>
+
+<footer>
+  <span class="footer-hint">Los invitados participan en →</span>
+  <span class="footer-url" id="footer-url">cargando...</span>
+</footer>
+
+<div id="connection-status">conectando...</div>
+
+<script>
+const ABLY_KEY = '9WrdpA.guypeA:mPiuj0Sj_EJu7IBhQIFksIPY1tJvyqPvzagToibS5Mg';
+const CHANNEL = 'wordcloud-mentigroup';
+
+const COLORS = [
+  '#7c6cf0','#f0c060','#60d0f0','#f07090','#80e8b0',
+  '#f09060','#c080f0','#60f0c0','#f0e060','#9090f0',
+  '#f06080','#60c0f0','#a0f060','#f080c0','#60f080'
+];
+
+let words = {};
+let positions = {};
+let colorMap = {};
+let colorIdx = 0;
+let totalResponses = 0;
+
+const container = document.getElementById('cloud-container');
+const emptyState = document.getElementById('empty-state');
+const statResponses = document.getElementById('stat-responses');
+const statUnique = document.getElementById('stat-unique');
+const footerUrl = document.getElementById('footer-url');
+const connStatus = document.getElementById('connection-status');
+
+// Detect guest URL (same folder, invitado.html)
+const base = window.location.href.replace('pantalla.html', '');
+footerUrl.textContent = base + 'invitado.html';
+
+// Create floating particles
+for (let i = 0; i < 12; i++) {
+  const p = document.createElement('div');
+  p.className = 'particle';
+  p.style.left = Math.random() * 100 + 'vw';
+  p.style.bottom = '0';
+  p.style.animationDuration = (8 + Math.random() * 12) + 's';
+  p.style.animationDelay = (Math.random() * 10) + 's';
+  p.style.background = COLORS[Math.floor(Math.random() * COLORS.length)];
+  document.body.appendChild(p);
+}
+
+function getColor(word) {
+  if (!colorMap[word]) {
+    colorMap[word] = COLORS[colorIdx % COLORS.length];
+    colorIdx++;
+  }
+  return colorMap[word];
+}
+
+function getSize(count) {
+  const vals = Object.values(words);
+  const max = Math.max(...vals, 1);
+  const ratio = count / max;
+  return Math.round(22 + ratio * 72);
+}
+
+function measureWord(text, size) {
+  const tmp = document.createElement('span');
+  tmp.style.cssText = `position:absolute;visibility:hidden;font-size:${size}px;font-weight:700;font-family:'Syne',sans-serif;white-space:nowrap`;
+  tmp.textContent = text;
+  document.body.appendChild(tmp);
+  const r = tmp.getBoundingClientRect();
+  document.body.removeChild(tmp);
+  return { w: r.width, h: r.height };
+}
+
+function overlaps(x, y, w, h, placed) {
+  const pad = 16;
+  for (const p of placed) {
+    if (Math.abs(x - p.x) < (w + p.w) / 2 + pad &&
+        Math.abs(y - p.y) < (h + p.h) / 2 + pad) return true;
+  }
+  return false;
+}
+
+function findPos(w, h, placed, cw, ch) {
+  const cx = cw / 2, cy = ch / 2;
+  for (let i = 0; i < 600; i++) {
+    const angle = i * 2.399;
+    const r = Math.sqrt(i / 600) * Math.min(cx, cy) * 0.88;
+    const x = cx + r * Math.cos(angle);
+    const y = cy + r * Math.sin(angle);
+    if (x > w/2+10 && x < cw-w/2-10 && y > h/2+10 && y < ch-h/2-10) {
+      if (!overlaps(x, y, w, h, placed)) return { x, y };
+    }
+  }
+  return { x: 20 + Math.random()*(cw-40), y: 20 + Math.random()*(ch-40) };
+}
+
+function renderCloud() {
+  const cw = container.offsetWidth;
+  const ch = container.offsetHeight;
+  const sorted = Object.entries(words).sort((a, b) => b[1] - a[1]);
+
+  emptyState.style.display = sorted.length ? 'none' : 'flex';
+
+  const existing = {};
+  container.querySelectorAll('.word').forEach(el => {
+    existing[el.dataset.word] = el;
+  });
+
+  const placed = [];
+
+  sorted.forEach(([word, count]) => {
+    const size = getSize(count);
+    const { w, h } = measureWord(word, size);
+    let pos = positions[word];
+
+    if (!pos) {
+      pos = findPos(w, h, placed, cw, ch);
+      positions[word] = pos;
+    }
+    placed.push({ x: pos.x, y: pos.y, w, h });
+
+    let el = existing[word];
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'word';
+      el.dataset.word = word;
+      el.textContent = word;
+      el.style.color = getColor(word);
+      el.style.left = pos.x + 'px';
+      el.style.top = pos.y + 'px';
+      el.style.fontSize = size + 'px';
+      container.appendChild(el);
+    } else {
+      const prevSize = parseInt(el.style.fontSize);
+      el.style.fontSize = size + 'px';
+      el.style.left = pos.x + 'px';
+      el.style.top = pos.y + 'px';
+      if (size !== prevSize) {
+        el.classList.remove('bump');
+        void el.offsetWidth;
+        el.classList.add('bump');
+      }
+    }
+    delete existing[word];
+  });
+
+  Object.values(existing).forEach(el => el.remove());
+}
+
+function addWord(word) {
+  words[word] = (words[word] || 0) + 1;
+  totalResponses++;
+  statResponses.textContent = totalResponses;
+  statUnique.textContent = Object.keys(words).length;
+  renderCloud();
+}
+
+window.addEventListener('resize', () => {
+  positions = {};
+  renderCloud();
+});
+
+// Ably connection
+const ably = new Ably.Realtime({ key: ABLY_KEY });
+const channel = ably.channels.get(CHANNEL);
+
+ably.connection.on('connected', () => {
+  connStatus.textContent = '● conectado';
+  connStatus.style.color = '#4ade80';
+});
+
+ably.connection.on('disconnected', () => {
+  connStatus.textContent = '○ desconectado';
+  connStatus.style.color = '#f87171';
+});
+
+channel.subscribe('word', (msg) => {
+  const word = (msg.data || '').toString().trim().toLowerCase();
+  if (word && word.length <= 30) addWord(word);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Participar — mentigroup</title>
+<script src="https://cdn.ably.com/lib/ably.min-2.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --surface2: #1c1c26;
+    --border: rgba(255,255,255,0.08);
+    --text: #f0f0f5;
+    --muted: rgba(240,240,245,0.4);
+    --accent: #7c6cf0;
+    --accent-dim: rgba(124,108,240,0.15);
+    --accent2: #f0c060;
+    --success: #4ade80;
+    --font-display: 'Syne', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 2rem 1.5rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(124,108,240,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(124,108,240,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  /* Big glow blob */
+  body::after {
+    content: '';
+    position: fixed;
+    top: -20%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 500px;
+    height: 500px;
+    background: radial-gradient(circle, rgba(124,108,240,0.12) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .card {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 380px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 2.5rem 2rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2rem;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-display);
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+
+  .brand-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .prompt-area {
+    text-align: center;
+  }
+
+  .prompt-label {
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    margin-bottom: 0.6rem;
+  }
+
+  .prompt-text {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--text);
+  }
+
+  .prompt-text span {
+    color: var(--accent2);
+  }
+
+  .input-area {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .word-input {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1rem 1.25rem;
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--text);
+    text-align: center;
+    letter-spacing: 0.02em;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    -webkit-appearance: none;
+  }
+
+  .word-input::placeholder {
+    color: rgba(240,240,245,0.2);
+    font-weight: 400;
+  }
+
+  .word-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(124,108,240,0.2);
+  }
+
+  .btn-send {
+    width: 100%;
+    padding: 1rem;
+    background: var(--accent);
+    border: none;
+    border-radius: 14px;
+    font-family: var(--font-display);
+    font-size: 1rem;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .btn-send:hover { background: #6a5adf; }
+  .btn-send:active { transform: scale(0.97); }
+  .btn-send:disabled {
+    background: var(--surface2);
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+
+  /* Success state */
+  .success-screen {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    text-align: center;
+    width: 100%;
+  }
+
+  .success-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: rgba(74,222,128,0.1);
+    border: 1px solid rgba(74,222,128,0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.8rem;
+    animation: scaleIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @keyframes scaleIn {
+    from { transform: scale(0); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  .success-word {
+    font-family: var(--font-display);
+    font-size: 2rem;
+    font-weight: 800;
+    color: var(--accent2);
+    animation: slideUp 0.4s 0.1s ease both;
+  }
+
+  .success-msg {
+    font-size: 0.9rem;
+    color: var(--muted);
+    animation: slideUp 0.4s 0.2s ease both;
+  }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .btn-again {
+    margin-top: 0.5rem;
+    padding: 0.7rem 1.5rem;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-family: var(--font-display);
+    font-size: 0.85rem;
+    color: var(--muted);
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s;
+    animation: slideUp 0.4s 0.3s ease both;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .btn-again:hover { border-color: var(--accent); color: var(--accent); }
+
+  .form-area { width: 100%; }
+
+  .char-count {
+    text-align: right;
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-top: 4px;
+    padding-right: 4px;
+  }
+
+  .status {
+    font-size: 0.7rem;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .status-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--success);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .error-msg {
+    font-size: 0.8rem;
+    color: #f87171;
+    text-align: center;
+    min-height: 1.2em;
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="brand">
+    <div class="brand-dot"></div>
+    mentigroup
+  </div>
+
+  <div class="prompt-area">
+    <div class="prompt-label">Pregunta</div>
+    <div class="prompt-text">¿Qué <span>palabra</span> se te viene a la mente?</div>
+  </div>
+
+  <div class="form-area" id="form-area">
+    <div class="input-area">
+      <input
+        class="word-input"
+        id="word-input"
+        type="text"
+        placeholder="tu palabra..."
+        maxlength="25"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+      />
+      <div class="char-count"><span id="char-count">0</span>/25</div>
+      <div class="error-msg" id="error-msg"></div>
+      <button class="btn-send" id="btn-send">Enviar →</button>
+    </div>
+  </div>
+
+  <div class="success-screen" id="success-screen">
+    <div class="success-icon">✓</div>
+    <div class="success-word" id="success-word"></div>
+    <div class="success-msg">¡Tu palabra fue enviada!</div>
+    <button class="btn-again" id="btn-again">Enviar otra</button>
+  </div>
+
+  <div class="status">
+    <div class="status-dot" id="status-dot"></div>
+    <span id="status-text">conectando...</span>
+  </div>
+</div>
+
+<script>
+const ABLY_KEY = '9WrdpA.guypeA:mPiuj0Sj_EJu7IBhQIFksIPY1tJvyqPvzagToibS5Mg';
+const CHANNEL = 'wordcloud-mentigroup';
+
+const input = document.getElementById('word-input');
+const btnSend = document.getElementById('btn-send');
+const btnAgain = document.getElementById('btn-again');
+const formArea = document.getElementById('form-area');
+const successScreen = document.getElementById('success-screen');
+const successWord = document.getElementById('success-word');
+const errorMsg = document.getElementById('error-msg');
+const charCount = document.getElementById('char-count');
+const statusDot = document.getElementById('status-dot');
+const statusText = document.getElementById('status-text');
+
+let connected = false;
+let channel;
+
+// Ably
+const ably = new Ably.Realtime({ key: ABLY_KEY });
+channel = ably.channels.get(CHANNEL);
+
+ably.connection.on('connected', () => {
+  connected = true;
+  statusDot.style.background = '#4ade80';
+  statusText.textContent = 'conectado';
+  btnSend.disabled = false;
+});
+
+ably.connection.on('disconnected', () => {
+  connected = false;
+  statusDot.style.background = '#f87171';
+  statusText.textContent = 'sin conexión';
+  btnSend.disabled = true;
+});
+
+ably.connection.on('connecting', () => {
+  statusDot.style.background = '#f0c060';
+  statusText.textContent = 'conectando...';
+  btnSend.disabled = true;
+});
+
+// Input
+input.addEventListener('input', () => {
+  charCount.textContent = input.value.length;
+  errorMsg.textContent = '';
+});
+
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') sendWord();
+});
+
+btnSend.addEventListener('click', sendWord);
+
+function sendWord() {
+  const word = input.value.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!word) { errorMsg.textContent = 'Escribí una palabra primero'; return; }
+  if (word.length < 2) { errorMsg.textContent = 'Mínimo 2 letras'; return; }
+  if (!connected) { errorMsg.textContent = 'Sin conexión, intentá de nuevo'; return; }
+
+  btnSend.disabled = true;
+  btnSend.textContent = 'Enviando...';
+
+  channel.publish('word', word, (err) => {
+    if (err) {
+      errorMsg.textContent = 'Error al enviar, intentá de nuevo';
+      btnSend.disabled = false;
+      btnSend.textContent = 'Enviar →';
+    } else {
+      showSuccess(word);
+    }
+  });
+}
+
+function showSuccess(word) {
+  successWord.textContent = word;
+  formArea.style.display = 'none';
+  successScreen.style.display = 'flex';
+  input.value = '';
+  charCount.textContent = '0';
+}
+
+btnAgain.addEventListener('click', () => {
+  successScreen.style.display = 'none';
+  formArea.style.display = 'block';
+  btnSend.disabled = false;
+  btnSend.textContent = 'Enviar →';
+  errorMsg.textContent = '';
+  setTimeout(() => input.focus(), 100);
+});
+</script>
+</body>
+</html>
